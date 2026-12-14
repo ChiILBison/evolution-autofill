@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; img-src 'self'; script-src 'sha256-v0lnVrjtZ2z9hHWqY3jCnrAdfogOP3SVZK4cVgbyT0k='; connect-src https://intervals.icu; style-src 'unsafe-inline'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; img-src 'self'; script-src 'sha256-t+8nTSD2iFeyfgx7+vfkH98s20dVLOCAo9aNctKb7yY='; connect-src https://intervals.icu; style-src 'unsafe-inline'; object-src 'none'; form-action 'none'">
 <title>Workbook autofill | Evolution Cycling</title>
 <style>
 :root{--ink:#3f102a;--lilac:#cbb4ff;font:17px/1.45 system-ui,sans-serif;color:var(--ink);background:#f9f6ff}
@@ -9,18 +9,16 @@
 main{margin:clamp(25px,7vh,80px) auto 140px;width:min(640px,91%);position:relative}article{border:1px solid #ddd3ed;border-radius:18px;background:white;padding:clamp(20px,4vw,36px);box-shadow:0 10px 28px #3f102a08}h1{margin:0 0 12px;font-size:clamp(28px,6vw,38px);line-height:1.1;letter-spacing:-1.1px}
 h2{font-size:21px;margin:22px 0 7px}p{margin:10px 0 16px}small,li,summary,.hint{font-size:15px}ol{padding-left:23px}li{padding:3px}button,.btn{display:inline-block;cursor:pointer;color:white;background:var(--ink);border:none;border-radius:10px;font:inherit;font-weight:650;padding:13px 20px;text-decoration:none;margin:6px 0 5px;text-align:center}button:hover,.btn:hover{background:#692149}.bare{color:var(--ink);background:none;text-decoration:underline;font-size:14px;padding:6px}.bare:hover{background:#f9f6ff}
 input[type=file]{font:inherit;max-width:100%;font-size:14px}input::file-selector-button{cursor:pointer;border:none;border-radius:8px;padding:12px;color:var(--ink);font-weight:650;background:var(--lilac)}input[type=checkbox]{width:18px;height:18px;accent-color:var(--ink)}
-a{color:#602479}details{margin-top:20px}summary{cursor:pointer;font-weight:600}summary+div{margin-top:8px}svg{position:fixed;bottom:0;width:100%;z-index:-1;max-height:135px}#rows label{display:flex;align-items:center;gap:10px;padding:8px;border-top:1px solid #ede6fb;font-size:14px}#rows strong{margin-left:auto;text-align:right}#rows{max-height:38vh;overflow:auto}#notes,#msg{font-size:15px;white-space:pre-line}#msg:not(:empty){background:#f1e9ff;border-radius:8px;padding:12px}button:disabled{opacity:.6;cursor:wait}[hidden]{display:none!important}
+a{color:#602479}details{margin-top:20px}summary{cursor:pointer;font-weight:600}summary+div{margin-top:8px}svg{position:fixed;bottom:0;width:100%;z-index:-1;max-height:135px}#notes,#msg{font-size:15px;white-space:pre-line}#msg:not(:empty){background:#f1e9ff;border-radius:8px;padding:12px}button:disabled{opacity:.6;cursor:wait}[hidden]{display:none!important}
 </style></head>
 <body><header><img src="evolution.jpg" width="300" height="60" alt="Evolution Cycling"></header>
 <main><article><h1>Autofill your workbook</h1><div role="status" id="msg"></div>
-<section id="intro"><p>Bring your cycling numbers from Intervals.icu into your private spreadsheet.</p>
-<ol><li>Save and close your Evolution spreadsheet.</li><li>Sign in to Intervals.icu and allow read-only access.</li><li>Choose your saved file, review the numbers and download your filled copy.</li></ol>
-<button id="go">Sign in with Intervals.icu</button><p class="hint">Your spreadsheet stays on this device. You can also enter your numbers in the lilac boxes without signing in.</p></section>
-<section id="pick" hidden><h2>Choose your saved spreadsheet</h2><p class="hint">Select the latest .xlsx copy you saved. Your browser reads it here on your device.</p><input type="file" aria-label="Choose your Evolution workbook" id="file" accept=".xlsx"></section>
-<section id="review" hidden><h2>Check your numbers</h2><p class="hint">Only checked boxes will change. We’ve left existing entries unchecked. Keep choosing your plan and entering your Mt. Lemmon times yourself.</p><div id="rows"></div>
-<p id="notes"></p><button id="save">Download filled copy</button><p class="hint">Open the download in Excel or LibreOffice Calc. Save that copy for your next update.</p></section>
-<button id="done" class="bare" hidden>Finish and clear this session</button>
-<details><summary>What stays private?</summary><p class="hint">This page reads power records, cycling settings, weight and training load directly from Intervals.icu. Your file and numbers are not sent to the club or stored on this website. Your authorization token stays in memory. Close this page to end the session. To remove the app’s permission, visit <a target="_blank" rel="noopener noreferrer" href="https://intervals.icu/settings/apps">Intervals.icu settings</a>.</p></details></article></main>
+<section id="intro"><p>Save and close your Evolution spreadsheet. Sign in, then choose your file. A filled copy will download automatically.</p>
+<button id="go">Sign in with Intervals.icu</button><p class="hint">Your original stays unchanged.</p></section>
+<section id="pick" hidden><p>Choose your saved Evolution spreadsheet (.xlsx). We’ll fill empty boxes and keep your entries.</p><input type="file" aria-label="Choose your Evolution workbook" id="file" accept=".xlsx"></section>
+<section id="review" hidden><p id="notes" class="hint"></p><button id="save">Download again</button></section>
+<button id="done" class="bare" hidden>Finish</button>
+<footer style="border-top:1px solid #e7dafa;margin-top:22px;padding-top:16px"><strong>What stays private?</strong><p class="hint" style="margin:4px 0 0">This page reads power records, cycling settings, weight and training load directly from Intervals.icu. Your file and numbers are not sent to the club or stored on this website.</p></footer></article></main>
 <svg aria-hidden="true" viewBox="0 0 1440 230" preserveAspectRatio="none">
     <path fill="#e0d1ff" d="M0 56 136 115 251 79 418 131 520 110 725 166 884 132 948 143 1130 86 1180 93 1338 29 1440 55V230H0Z"/>
     <path fill="#cbb4ff" d="M0 94 49 76 141 115 284 42 321 58 352 54 475 120 562 104 782 174 1220 98 1350 124 1440 94V230H0Z"/>
@@ -268,57 +266,38 @@ async function connect(query){
  finally{response.access_token=''}
 }
 
+function blankInputs(book,result){
+ const alt=book.empty&&!book.previous&&result.alternate?.rows?.length?result.alternate:null;
+ const list=result.out.filter(r=>!(powerStart(r.a)&&(book.previous||alt))).concat(alt?alt.rows:[]);
+ const picked=list.filter(row=>book.old(row.a)==='');
+ return {picked,alt}
+}
 function preview(book,result){
- const {alternate,notes,out}=result, offered=alternate&&book.empty&&!book.previous;
- const area=$('rows'),save=$('save'),label=$('notes');
- const choose=document.createElement('label'),switcher=document.createElement('input');
- switcher.type='checkbox';
- if(offered){
-  choose.append(switcher,document.createTextNode('Use an earlier 42-day power baseline instead: '+alternate.from+' to '+alternate.to+'. Both best and late-ride power will use these dates.'))
+ const {picked,alt}=blankInputs(book,result);
+ const save=$('save'),label=$('notes');
+ if(!picked.length){
+  notify('No new numbers to add. Your saved copy is unchanged.');return
  }
- const redraw=()=>{
-  area.replaceChildren();
-  if(offered)area.append(choose);
-  const alt=offered&&switcher.checked?alternate:null;
-  const list=out.filter(t=>!(powerStart(t.a)&&(alt||book.previous))).concat(alt?alt.rows:[]);
-  const entries=[];
-  for(const row of list){
-   const old=book.old(row.a);
-   const item=document.createElement('label'),ch=document.createElement('input'),strong=document.createElement('strong');
-   ch.type='checkbox';ch.checked=!old&&row.a!=='D72'&&row.a!=='F72';
-   const fmt=v=>v+(row.unit?' '+row.unit:'');
-   strong.textContent=(old?fmt(old)+' → ':'')+fmt(row.val);
-   item.append(ch,document.createTextNode(row.label),strong);
-   area.append(item);entries.push({ch,row})
-  }
-  const messages=[...notes];
-  if(book.previous)messages.unshift('Existing earlier baseline kept. December power won’t be mixed with it.');
-  if(!book.empty&&alternate&&!book.previous)messages.unshift('Earlier dates are available in a blank copy. This copy already has baseline power entries, so we won’t mix dates.');
-  if(alt)messages.unshift('Earlier power dates will appear in sections 4 and 5.');
-  if(list.some(t=>t.a==='D72'||t.a==='F72'))messages.unshift('Check Power/HR Z2 only if that ride was steady. We picked the latest ride with at least 30 minutes in Zone 2.');
-  label.textContent=messages.join('\n');
-  function count(){
-   const n=entries.filter(t=>t.ch.checked).length;
-   save.disabled=n===0;save.textContent=n?'Download filled copy ('+n+' entries)':'Select numbers to download'
-  }
-  for(const {ch} of entries)ch.onchange=count;
-  count();
-  save.onclick=()=>{
-   const picked=entries.filter(t=>t.ch.checked).map(t=>t.row);
-   if(!picked.length)return;
-   try{
-    const data=book.update(picked,alt);
-    const link=document.createElement('a'),url=URL.createObjectURL(data);
-    link.download='Evolution Offseason Training Plan - Filled '+dayHere()+'.xlsx';
-    link.href=url;document.body.append(link);link.click();link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),60000);
-    notify('Check Downloads for your filled copy. Your original hasn’t changed.');
-    save.textContent='Download another copy'
-   }catch{notify('This copy couldn’t be filled. Choose the original team .xlsx. Your file hasn’t changed.')}
-  };
-  $('review').hidden=false
- };
- switcher.onchange=redraw;redraw()
+ const data=book.update(picked,alt);
+ const extra=[];
+ if(alt)extra.push('Power records use '+alt.from+' to '+alt.to+' because this period had a five-minute effort after 1,000 kJ.');
+ for(const t of picked.filter(r=>r.a==='D72'||r.a==='F72')){
+  const date=t.label.match(/\d{4}-\d\d-\d\d/)?.[0];
+  if(date)extra.push('Zone 2: '+date+'. Compare similar rides.')
+ }
+ if(result.notes?.some(s=>s.includes('couldn’t be verified')))extra.push('Some ride data was unavailable.');
+ label.textContent=['Open the filled copy in Excel or LibreOffice Calc. Keep it for your next update.',...extra].join('\n');
+ $('pick').hidden=true;$('review').hidden=false;
+ function download(){
+  const link=document.createElement('a'),url=URL.createObjectURL(data);
+  link.download='Evolution Offseason Training Plan - Filled '+dayHere()+'.xlsx';
+  link.href=url;document.body.append(link);
+  try{link.click();notify('Check Downloads for your filled copy.')}
+  catch{notify('Click Download again to save your copy.')}
+  finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+ }
+ save.onclick=download;
+ download()
 }
 
 async function init(){
@@ -326,7 +305,7 @@ async function init(){
  history.replaceState(null,'',location.pathname);
  if(window.top!==window.self||location.href!==HOME){$('intro').hidden=true;notify('Open the autofill link directly from your Evolution workbook.');return}
  const go=$('go'),file=$('file'),done=$('done');
- const clear=()=>{file.value='';file.onchange=null;$('save').onclick=null;$('rows').replaceChildren();$('notes').textContent='';$('review').hidden=true;$('pick').hidden=true;notify('')};
+ const clear=()=>{file.value='';file.onchange=null;$('save').onclick=null;$('notes').textContent='';$('review').hidden=true;$('pick').hidden=true;notify('')};
  done.onclick=()=>{clear();location.replace(HOME)};
  window.addEventListener('pagehide',clear);
  window.addEventListener('pageshow',e=>{if(e.persisted)location.replace(HOME)});
@@ -340,17 +319,16 @@ async function init(){
   const data=await connect(q);
   done.hidden=false;
   if(!data.out.length&&!data.alternate){notify('No matching data found. '+data.notes.join(' '));return}
-  notify('Connected. Choose your saved Evolution spreadsheet below. Your original won’t change.');
+  notify('');
   $('pick').hidden=false;
   file.onchange=async()=>{
-   $('review').hidden=true;$('save').onclick=null;$('rows').replaceChildren();
+   $('review').hidden=true;$('save').onclick=null;
    const f=file.files[0];if(!f)return;
-   file.disabled=true;
+   file.disabled=true;notify('Filling your copy…');
    try{
     guard(f.size<16000000&&/\.xlsx$/i.test(f.name));
     const book=await openFile(await f.arrayBuffer());
     preview(book,data);
-    notify('Review the numbers below. You can uncheck any you don’t want.')
    }catch{file.value='';notify('Choose a saved copy of this season’s Evolution .xlsx file, not a PDF, Numbers file or a different workbook.')}
    finally{file.disabled=false}
   }
