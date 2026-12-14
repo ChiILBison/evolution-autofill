@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; img-src 'self'; script-src 'sha256-t+8nTSD2iFeyfgx7+vfkH98s20dVLOCAo9aNctKb7yY='; connect-src https://intervals.icu; style-src 'unsafe-inline'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; img-src 'self'; script-src 'sha256-79PWUmH8e7dQVeKLUAiCvchfUNT7jtYg9g+BL9z8Adc='; connect-src https://intervals.icu; style-src 'unsafe-inline'; object-src 'none'; form-action 'none'">
 <title>Workbook autofill | Evolution Cycling</title>
 <style>
 :root{--ink:#3f102a;--lilac:#cbb4ff;font:17px/1.45 system-ui,sans-serif;color:var(--ink);background:#f9f6ff}
@@ -14,7 +14,7 @@ a{color:#602479}details{margin-top:20px}summary{cursor:pointer;font-weight:600}s
 <body><header><img src="evolution.jpg" width="300" height="60" alt="Evolution Cycling"></header>
 <main><article><h1>Autofill your workbook</h1><div role="status" id="msg"></div>
 <section id="intro"><p>Save and close your Evolution spreadsheet. Sign in, then choose your file. A filled copy will download automatically.</p>
-<button id="go">Sign in with Intervals.icu</button><p class="hint">Your original stays unchanged.</p></section>
+<button id="go">Sign in with Intervals.icu</button><p class="hint">You can use Autofill again at any milestone: Dec 14, Jan 24, Mar 7 or Mar 11. Choose your latest saved copy to fill available numbers for that milestone and any earlier ones. Your entries stay put.</p></section>
 <section id="pick" hidden><p>Choose your saved Evolution spreadsheet (.xlsx). We’ll fill empty boxes and keep your entries.</p><input type="file" aria-label="Choose your Evolution workbook" id="file" accept=".xlsx"></section>
 <section id="review" hidden><p id="notes" class="hint"></p><button id="save">Download again</button></section>
 <button id="done" class="bare" hidden>Finish</button>
@@ -65,10 +65,10 @@ function archive(buf){
  return {read,save}
 }
 
-const approved=/^(E7|E8|[DF]72|[DEGI]31|[DI]32|I34|I35|[DGK](4[3-9]|5[0-4])|F73|E37)$/;
+const approved=/^(E7|E8|[DF]7[12]|[DEGI]31|[DI]32|I34|I35|[DGK](4[3-9]|5[0-4])|F73|E37)$/;
 const powerStart=a=>/^[DG](4[3-9]|5[0-4])$/.test(a);
 const firstPower=Array.from({length:12},(_,i)=>['D'+(43+i),'G'+(43+i)]).flat();
-const headings=['D42','G42','I42','F41','H73'];
+const headings=['D42','G42','I42','F41','H73','B71','D68','F68'];
 async function openFile(ab) {
  const z=archive(ab),book=await z.read('xl/workbook.xml'),rel=await z.read('xl/_rels/workbook.xml.rels');
  const attr=(x,k)=>x?.match(new RegExp('(?:^|\\s)'+k+'="([^"]+)"'))?.[1];
@@ -80,6 +80,17 @@ async function openFile(ab) {
  guard(['E7','E8','D31','D48','K54'].every(a=>!!cell(a)));
  guard(/r="D30"[^>]*>[^<]*<(?:\w+:)?v>46370(?:\.0+)?</.test(x)&&/r="I30"[^>]*>[^<]*<(?:\w+:)?v>46457(?:\.0+)?</.test(x));
  function old(a){let m=cell(a);return m[3]?.match(/<(?:\w+:)?v>([^<]+)</)?.[1]??(m[3]?.includes('inlineStr')?'entered':'')}
+ let strings;
+ async function textAt(a){
+  const m=cell(a);let v=m[3]||'';
+  if(/\bt="s"/.test(m[2])){
+   strings??=(await z.read('xl/sharedStrings.xml')).match(/<(?:\w+:)?si\b[^>]*>[\s\S]*?<\/(?:\w+:)?si>/g);
+   v=strings?.[+old(a)]||''
+  }
+  return v.replace(/<[^>]+>/g,'').replace(/&#(?:10|x0?[aA]);/g,'\n').trim()
+ }
+ const drift=(await textAt('B71'))==='30-min drift (Decoupling)';
+ const markers=drift?[await textAt('D68'),await textAt('F68')]:[];
  const header=cell('D42');
  let title=header[3]||'';
  if(/\bt="s"/.test(header[2])){
@@ -95,12 +106,19 @@ async function openFile(ab) {
    guard(empty&&!previous&&['2026-11-02','2026-09-21'].includes(period.to)&&dayOffset(period.to,-41)===period.from);
    const label=period.to;
    const txts=['Earlier best to '+label+' (W)','After 1,000 kJ to '+label+' (W)','Earlier power retained','Earlier power baseline: '+period.from+' to '+label+' (42 days). Both columns use that window. Compare with the 42 days ending Mar 11.','Five-minute baseline and retention use '+period.from+' to '+label+' instead of December. March uses the 42 days ending Mar 11.'];
-   for(const [i,a] of headings.entries()){
+   for(const [i,a] of headings.slice(0,txts.length).entries()){
     const [tag,prefix,props]=cell(a);
     xml=xml.replace(tag,()=>'<'+prefix+'c'+props.replace(/\s+t="[^"]*"/,'')+' t="inlineStr"><'+prefix+'is><'+prefix+'t>'+txts[i]+'</'+prefix+'t></'+prefix+'is></'+prefix+'c>')
    }
   }
-  for(const {a,val} of list){
+  for(const {a,val,detail} of list){
+   if(a==='D71'||a==='F71'){
+    const i=a==='D71'?0:1,month=i?'Milestone 4: Mar 11':'Milestone 1: Dec 14';
+    guard(drift&&markers[i]===month&&old(a)===''&&Math.abs(val)<1&&/^\d{4}-\d\d-\d\d, \d+:\d\d into ride, \d+ W (inside|outside)$/.test(detail));
+    const [original,p,props]=cell(i?'F68':'D68');
+    const desc=month+'\nDrift: '+detail;
+    xml=xml.replace(original,()=>'<'+p+'c'+props.replace(/\s+t="[^"]*"/,'')+' t="inlineStr"><'+p+'is><'+p+'t>'+desc+'</'+p+'t></'+p+'is></'+p+'c>')
+   }
    const [tag,prefix,props]=cell(a);guard(Number.isFinite(val)&&approved.test(a)&&xml.includes(tag));
    const txt='<'+prefix+'c'+props.replace(/\s+t="[^"]*"/,'')+' t="n"><'+prefix+'v>'+val+'</'+prefix+'v></'+prefix+'c>';
    xml=xml.replace(tag,()=>txt)
@@ -110,7 +128,7 @@ async function openFile(ab) {
   const q=book.replace(/<((?:\w+:)?)calcPr\b([^>]*?)(\/?)>/,(m,p,v,e)=>'<'+p+'calcPr'+v.replace(/\s+(?:forceFullCalc|fullCalcOnLoad|calcCompleted|calcMode)="[^"]*"/g,'')+' calcMode="auto" fullCalcOnLoad="1" forceFullCalc="1" calcCompleted="0"'+e+'>');
   return z.save(new Map([[part,xml],['xl/workbook.xml',q]]))
  }
- return {old,update,empty,previous}
+ return {old,update,empty,previous,drift,markers}
 }
 const start='2026-12-14',end='2027-03-11',mids=['2027-01-24','2027-03-07'],secs=[15,30,60,120,180,300,600,900,1200,1800,2700,3600];
 function dayOffset(d,n){const t=new Date(d+'T12:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
@@ -142,7 +160,7 @@ async function powerPeriod(req,sport,date,first,progress){
  const from=dayOffset(date,-41),rid='r.'+from+'.'+date;
  const suffix=+sport?.after_kj0===1000?'-kj0':+sport?.after_kj1===1000?'-kj1':'';
  const [r,curve]=await Promise.all([
-  req('activities',{oldest:from,newest:date,fields:'id,type,start_date_local,icu_weight,icu_ftp,icu_joules,icu_ignore_power,icu_power_hr_z2,icu_power_hr_z2_mins'}),
+  req('activities',{oldest:from,newest:date,fields:rideFields}),
   req('power-curves',{curves:suffix?rid+','+rid+suffix:rid,type:'Ride',includeRanks:'false',now:date})]);
  const rides=(Array.isArray(r)?r:[]).filter(a=>(sport?.types||['Ride','VirtualRide','GravelRide','MountainBikeRide','TrackRide','Cyclocross']).includes(a.type)&&a.start_date_local?.slice(0,10)>=from&&a.start_date_local.slice(0,10)<=date).sort((a,b)=>b.start_date_local.localeCompare(a.start_date_local));
  const cs=curve?.list||[],base=cs.find(t=>t.id===rid&&!t.after_kj);
@@ -166,8 +184,76 @@ async function powerPeriod(req,sport,date,first,progress){
  return {date,from,rides,base,late,read,skipped}
 }
 
+// As in Intervals.icu's interval calculation: mean power excluding coasting,
+// mean heart rate, two equal halves. Work in fractions, not percentage points.
+function decouple(w,h,a,b) {
+ const cut=Math.floor((a+b)/2);
+ function ratio(i,j){
+  let p=0,hr=0,n=0;
+  for(let k=i;k<j;k++){
+   if(!Number.isFinite(w[k])||w[k]<0||!Number.isFinite(h[k])||h[k]<=0)return NaN;
+   if(w[k]>0){n++;p+=w[k]}
+   hr+=h[k]
+  }
+  return n?(p/n)/(hr/(j-i)):NaN
+ }
+ const first=ratio(a,cut),last=ratio(cut,b);
+ return first>0?1-last/first:NaN
+}
+const indoor=a=>!!(a.trainer||a.type==='VirtualRide');
+function driftBlock(series,a,ref){
+ if(!Array.isArray(series)||!Number.isFinite(a.icu_ftp)||a.icu_ftp<=0)return;
+ const [z1,z2]=a.icu_power_zones||[];
+ if(!(z1>0&&z2>z1&&z2<=100))return;
+ if(ref&&ref.inside!==indoor(a))return;
+ const get=k=>series.find(r=>r.type===k)?.data;
+ const w=get('watts'),h=get('heartrate'),t=get('time'),m=get('moving');
+ if(!w||h?.length!==w.length||t?.length!==w.length||(m&&m.length!==w.length))return;
+ const lower=a.icu_ftp*z1/100,upper=a.icu_ftp*z2/100;
+ // Match on power and environment, never on the outcome.
+ const chunks=[];
+ for(let i=0;i+30<=w.length;i+=30){
+  let p=0,zeros=0,ok=true;
+  for(let j=i;j<i+30;j++){
+   if(!Number.isInteger(t[j])||t[j]<0||(j&&t[j]-t[j-1]!==1)||(m&&!m[j])||
+     !Number.isFinite(w[j])||w[j]<0||w[j]>2*upper||!Number.isFinite(h[j])||h[j]<40||h[j]>230)ok=false;
+   if(!w[j])zeros++;
+   p+=w[j]
+  }
+  if(!ok||zeros>3){chunks.length=0;continue}
+  chunks.push(p/30);if(chunks.length>60)chunks.shift();
+  if(chunks.length<60||i<2370)continue;
+  const avg=chunks.reduce((a,b)=>a+b,0)/60;
+  if(avg<=lower||avg>upper||(ref&&Math.abs(avg/ref.watts-1)>.03))continue;
+  const half=chunks.slice(0,30).reduce((a,b)=>a+b,0)/30;
+  if(Math.abs(half/avg-1)>.0125||chunks.some(x=>Math.abs(x/avg-1)>.15))continue;
+  const start=i+30-1800;
+  const value=decouple(w,h,start,i+30);
+  if(Number.isFinite(value)&&Math.abs(value)<1)return {date:a.start_date_local.slice(0,10),at:t[start],watts:avg,inside:indoor(a),value};
+ }
+}
+const rideFields='id,type,start_date_local,icu_weight,icu_ftp,icu_joules,icu_ignore_power,icu_power_hr_z2,icu_power_hr_z2_mins,icu_ignore_hr,icu_power_zones,moving_time,trainer';
+async function findSteady(req,rides,ref,progress) {
+ const candidates=rides.filter(a=>!a.icu_ignore_power&&!a.icu_ignore_hr&&/^i\d+$/.test(a.id)&&
+  a.moving_time>=2400&&a.icu_ftp>0&&a.icu_power_zones?.length>1&&(!ref||indoor(a)===ref.inside)).slice(0,15);
+ for(let i=0;i<candidates.length;i+=2){
+  progress?.('Looking for a steady 30 minutes in Zone 2…');
+  const pair=await Promise.all(candidates.slice(i,i+2).map(async a=>{
+   const stream=await req('activity/'+a.id+'/streams.json',{types:'time,watts,moving,heartrate'});
+   return driftBlock(stream,a,ref)
+  }));
+  if(pair.some(Boolean))return pair.find(Boolean)
+ }
+}
+function driftRow(first,info){
+ const {value,date,watts,inside,at}=info;
+ const slot=Math.floor(at/60)+':'+String(at%60).padStart(2,'0');
+ const detail=date+', '+slot+' into ride, '+Math.round(watts)+' W '+(inside?'inside':'outside');
+ return {a:first?'D71':'F71',label:detail,val:+value.toFixed(7),unit:'fraction',detail};
+}
+
 async function metrics(api,today,progress){
- const out=[],notes=[];let alternate=null;
+ const out=[],notes=[];let alternate=null,reference=null;
  if(today<start)return {out,notes:['Your first check-in is December 14, 2026.']};
  const add=(a,label,v,unit='',places=0)=>{
   if(v===undefined||v===null||v===''||!Number.isFinite(+v)||+v<0||(+v===0&&!/3[12]$/.test(a)))return;
@@ -197,8 +283,19 @@ async function metrics(api,today,progress){
    if(ftp)add(first?'E8':'I34',title+' · FTP ('+(useSettings?'cycling settings':'ride '+ftpRide.start_date_local.slice(0,10))+')',ftp,'W');
    const weights=[...history.map(t=>[t.id,t.weight]),...rides.map(t=>[t.start_date_local.slice(0,10),t.icu_weight])].filter(([d,k])=>d>=dayOffset(date,-30)&&d<=date&&k>0).sort((a,b)=>b[0].localeCompare(a[0]));
    if(weights.length)add(first?'E7':'I35',title+' · Weight ('+weights[0][0]+')',weights[0][1]/.45359237,'lb',1);
-   const z2=rides.find(t=>!t.icu_ignore_power&&t.icu_power_hr_z2>0&&t.icu_power_hr_z2_mins>=30);
+   const z2=rides.find(t=>!t.icu_ignore_power&&!t.icu_ignore_hr&&t.icu_power_hr_z2>0&&t.icu_power_hr_z2_mins>=30);
    if(z2)add(first?'D72':'F72',title+' · Power/HR Z2 ('+z2.start_date_local.slice(0,10)+', check that the ride was steady)',z2.icu_power_hr_z2,'W/bpm',2);
+   if(first||reference){
+    let reading=await findSteady(req,period.rides,reference,progress);
+    if(first&&!reading&&today>start){
+     const oldest=dayOffset(start,1),newest=today<dayOffset(start,13)?today:dayOffset(start,13);
+     const makeUp=await req('activities',{oldest,newest,fields:rideFields});
+     const ordered=(Array.isArray(makeUp)?makeUp:[]).filter(t=>(sport?.types||['Ride','VirtualRide']).includes(t.type)&&t.start_date_local?.slice(0,10)>=oldest&&t.start_date_local.slice(0,10)<=newest).sort((a,b)=>a.start_date_local.localeCompare(b.start_date_local));
+     reading=await findSteady(req,ordered,null,progress);
+    }
+    if(reading){if(first)reference=reading;out.push(driftRow(first,reading))}
+    else notes.push(first?'No steady Zone 2 baseline yet. Retry after a steady ride by Dec 27.':'No comparable March ride yet.');
+   }
    const powerRows=(p,tag)=>{
     const index=out.length;
     for(const [i,sec] of secs.entries()){
@@ -269,14 +366,24 @@ async function connect(query){
 function blankInputs(book,result){
  const alt=book.empty&&!book.previous&&result.alternate?.rows?.length?result.alternate:null;
  const list=result.out.filter(r=>!(powerStart(r.a)&&(book.previous||alt))).concat(alt?alt.rows:[]);
- const picked=list.filter(row=>book.old(row.a)==='');
+ const base=list.find(row=>row.a==='D71');
+ const picked=list.filter(row=>{
+  if(row.a==='D71'||row.a==='F71'){
+   if(!book.drift||!base)return false;
+   const baseline=book.old('D71');
+   if(baseline===''){if(book.markers[0]!=='Milestone 1: Dec 14')return false}
+   else if(Math.abs(Number(baseline)-base.val)>1e-7||book.markers[0].replace(/\s+/g,' ')!=='Milestone 1: Dec 14 Drift: '+base.detail)return false;
+   if(row.a==='F71'&&book.markers[1]!=='Milestone 4: Mar 11')return false;
+  }
+  return book.old(row.a)===''
+ });
  return {picked,alt}
 }
 function preview(book,result){
  const {picked,alt}=blankInputs(book,result);
  const save=$('save'),label=$('notes');
  if(!picked.length){
-  notify('No new numbers to add. Your saved copy is unchanged.');return
+  notify('No new numbers to add. Your saved copy is unchanged. '+(book.drift?(result.notes||[]).filter(n=>n.startsWith('No steady')||n.startsWith('No comparable')).join(' '):''));return
  }
  const data=book.update(picked,alt);
  const extra=[];
@@ -286,7 +393,11 @@ function preview(book,result){
   if(date)extra.push('Zone 2: '+date+'. Compare similar rides.')
  }
  if(result.notes?.some(s=>s.includes('couldn’t be verified')))extra.push('Some ride data was unavailable.');
- label.textContent=['Open the filled copy in Excel or LibreOffice Calc. Keep it for your next update.',...extra].join('\n');
+ if(book.drift){
+  for(const t of picked.filter(r=>r.a==='D71'||r.a==='F71'))extra.push('30-minute drift: '+t.detail+'.');
+  for(const n of result.notes||[])if(n.startsWith('No steady')||n.startsWith('No comparable'))extra.push(n);
+ }
+ label.textContent=['Open the download in Excel or LibreOffice Calc. Use this latest copy for your next check-in.',...extra].join('\n');
  $('pick').hidden=true;$('review').hidden=false;
  function download(){
   const link=document.createElement('a'),url=URL.createObjectURL(data);
