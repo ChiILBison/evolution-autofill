@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; img-src 'self'; script-src 'sha256-79PWUmH8e7dQVeKLUAiCvchfUNT7jtYg9g+BL9z8Adc='; connect-src https://intervals.icu; style-src 'unsafe-inline'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; img-src 'self'; script-src 'sha256-q/en+qPc1lJw2GTQ+m9glcgyiXGweTe2y1HMwXSrq+s='; connect-src https://intervals.icu; style-src 'unsafe-inline'; object-src 'none'; form-action 'none'">
 <title>Workbook autofill | Evolution Cycling</title>
 <style>
 :root{--ink:#3f102a;--lilac:#cbb4ff;font:17px/1.45 system-ui,sans-serif;color:var(--ink);background:#f9f6ff}
@@ -137,13 +137,14 @@ function dayHere(){const d=new Date();return dayOffset(new Date(d.getTime()-d.ge
 // Calculate mechanical work from the recorded one-second power samples.
 // Do not extend a reading across a pause or count missing samples as work.
 function afterWork(series,reported,periods){
- const get=k=>series.find(s=>s.type===k)?.data,t=get('time'),w=get('watts');
- if(!w?.length||w.length!==t?.length||w.length>180000)return null;
+ const get=k=>series.find(s=>s?.type===k)?.data,t=get('time'),w=get('watts');
+ if(!Array.isArray(t)||!Array.isArray(w)||!w.length||w.length!==t.length||w.length>180000||!Number.isFinite(reported))return null;
  const prefix=new Float64Array(w.length+1),best={},cut=1000000;
  let begin=0;
  for(let i=0;i<w.length;i++){
+  if(!Number.isFinite(t[i])||(i&&t[i]<=t[i-1]))return null;
   if(i&&t[i]-t[i-1]!==1)begin=i;
-  const ok=Number.isFinite(w[i])&&w[i]>=0&&w[i]<=4500&&Number.isFinite(t[i]);
+  const ok=Number.isFinite(w[i])&&w[i]>=0&&w[i]<=4500;
   prefix[i+1]=prefix[i]+(ok?w[i]:0);
   if(!ok||prefix[i]<cut){begin=i+1;continue}
   for(const s of periods){
@@ -158,17 +159,17 @@ function afterWork(series,reported,periods){
 const at=(c,s)=>{const i=c?.secs?.indexOf(s);if(i>=0)return Number(c.watts?.[i]??c.values?.[i])||0;return 0};
 async function powerPeriod(req,sport,date,first,progress){
  const from=dayOffset(date,-41),rid='r.'+from+'.'+date;
- const suffix=+sport?.after_kj0===1000?'-kj0':+sport?.after_kj1===1000?'-kj1':'';
  const [r,curve]=await Promise.all([
   req('activities',{oldest:from,newest:date,fields:rideFields}),
-  req('power-curves',{curves:suffix?rid+','+rid+suffix:rid,type:'Ride',includeRanks:'false',now:date})]);
+  req('power-curves',{curves:rid,type:'Ride',includeRanks:'false',now:date})]);
  const rides=(Array.isArray(r)?r:[]).filter(a=>(sport?.types||['Ride','VirtualRide','GravelRide','MountainBikeRide','TrackRide','Cyclocross']).includes(a.type)&&a.start_date_local?.slice(0,10)>=from&&a.start_date_local.slice(0,10)<=date).sort((a,b)=>b.start_date_local.localeCompare(a.start_date_local));
  const cs=curve?.list||[],base=cs.find(t=>t.id===rid&&!t.after_kj);
- const saved=cs.find(t=>suffix&&t.after_kj===1000&&(t.id===rid+suffix||t.id===rid));
- const used=first?secs:[300],late=Object.fromEntries(used.map(s=>[s,at(saved,s)]));
+ // Only the ordinary 42-day best comes from a curve. A saved kJ curve
+ // cannot prove that the entire effort was recorded without a pause.
+ const used=first?secs:[300],late=Object.fromEntries(used.map(s=>[s,0]));
  const candidates=rides.filter(a=>a.icu_joules>1000000&&!a.icu_ignore_power&&/^i\d+$/.test(a.id));
  let read=0,skipped=0;
- if(at(base,300)&&!late[300]&&candidates.length){
+ if(used.some(s=>at(base,s)>0)&&candidates.length){
   for(let i=0;i<candidates.length;i+=2){
    progress?.('Checking rides over 1,000 kJ: '+Math.min(i+2,candidates.length)+' of '+candidates.length+' ('+from+' to '+date+').');
    await Promise.all(candidates.slice(i,i+2).map(async a=>{
@@ -180,7 +181,12 @@ async function powerPeriod(req,sport,date,first,progress){
    }))
   }
  }
- for(const s of used)if(Math.round(late[s])>Math.round(at(base,s)))late[s]=0;
+ // Compare at the same whole-watt precision as the power curve. Never
+ // replace a missing or inconsistent result with a copy of the best.
+ for(const s of used){
+  const watts=Math.floor(late[s]),best=at(base,s);
+  late[s]=watts>0&&watts<=best?watts:0
+ }
  return {date,from,rides,base,late,read,skipped}
 }
 
