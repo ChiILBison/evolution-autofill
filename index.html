@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; img-src 'self'; script-src 'sha256-yN/QPyILVwm2l2N/oovSVCyQjcdH8ayVrx+ViP96uXo='; connect-src https://intervals.icu; style-src 'unsafe-inline'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; img-src 'self'; script-src 'sha256-v0lnVrjtZ2z9hHWqY3jCnrAdfogOP3SVZK4cVgbyT0k='; connect-src https://intervals.icu; style-src 'unsafe-inline'; object-src 'none'; form-action 'none'">
 <title>Workbook autofill | Evolution Cycling</title>
 <style>
 :root{--ink:#3f102a;--lilac:#cbb4ff;font:17px/1.45 system-ui,sans-serif;color:var(--ink);background:#f9f6ff}
@@ -107,6 +107,8 @@ async function openFile(ab) {
    const txt='<'+prefix+'c'+props.replace(/\s+t="[^"]*"/,'')+' t="n"><'+prefix+'v>'+val+'</'+prefix+'v></'+prefix+'c>';
    xml=xml.replace(tag,()=>txt)
   }
+  // A stored result from the blank example must never replace live calculations on import.
+  xml=xml.replace(/(<(?:\w+:)?f\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:\w+:)?f>))\s*<(?:\w+:)?v\b[^>]*?(?:\/>|>[^<]*<\/(?:\w+:)?v>)/g,'$1');
   const q=book.replace(/<((?:\w+:)?)calcPr\b([^>]*?)(\/?)>/,(m,p,v,e)=>'<'+p+'calcPr'+v.replace(/\s+(?:forceFullCalc|fullCalcOnLoad|calcCompleted|calcMode)="[^"]*"/g,'')+' calcMode="auto" fullCalcOnLoad="1" forceFullCalc="1" calcCompleted="0"'+e+'>');
   return z.save(new Map([[part,xml],['xl/workbook.xml',q]]))
  }
