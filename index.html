@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; img-src 'self'; script-src 'sha256-q/en+qPc1lJw2GTQ+m9glcgyiXGweTe2y1HMwXSrq+s='; connect-src https://intervals.icu; style-src 'unsafe-inline'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; img-src 'self'; script-src 'sha256-u1AT7SjNi2sq/R67+QyClWGe33pXjaeaUpbcZpRcnVM='; connect-src https://intervals.icu; style-src 'unsafe-inline'; object-src 'none'; form-action 'none'">
 <title>Workbook autofill | Evolution Cycling</title>
 <style>
 :root{--ink:#3f102a;--lilac:#cbb4ff;font:17px/1.45 system-ui,sans-serif;color:var(--ink);background:#f9f6ff}
@@ -15,7 +15,7 @@ a{color:#602479}details{margin-top:20px}summary{cursor:pointer;font-weight:600}s
 <main><article><h1>Autofill your workbook</h1><div role="status" id="msg"></div>
 <section id="intro"><p>Save and close your Evolution spreadsheet. Sign in, then choose your file. A filled copy will download automatically.</p>
 <button id="go">Sign in with Intervals.icu</button><p class="hint">You can use Autofill again at any milestone: Dec 14, Jan 24, Mar 7 or Mar 11. Choose your latest saved copy to fill available numbers for that milestone and any earlier ones. Your entries stay put.</p></section>
-<section id="pick" hidden><p>Choose your saved Evolution spreadsheet (.xlsx). We’ll fill empty boxes and keep your entries.</p><input type="file" aria-label="Choose your Evolution workbook" id="file" accept=".xlsx"></section>
+<section id="pick" hidden><p>Choose your saved Evolution spreadsheet (.xlsx). We’ll keep your entries and fill empty boxes, including the cycling VO₂ max estimate from your 42-day Power curve.</p><input type="file" aria-label="Choose your Evolution workbook" id="file" accept=".xlsx"></section>
 <section id="review" hidden><p id="notes" class="hint"></p><button id="save">Download again</button></section>
 <button id="done" class="bare" hidden>Finish</button>
 <footer style="border-top:1px solid #e7dafa;margin-top:22px;padding-top:16px"><strong>What stays private?</strong><p class="hint" style="margin:4px 0 0">This page reads power records, cycling settings, weight and training load directly from Intervals.icu. Your file and numbers are not sent to the club or stored on this website.</p></footer></article></main>
@@ -65,21 +65,87 @@ function archive(buf){
  return {read,save}
 }
 
-const approved=/^(E7|E8|[DF]7[12]|[DEGI]31|[DI]32|I34|I35|[DGK](4[3-9]|5[0-4])|F73|E37)$/;
+// Upgrade only the known 2026–27 layout, in the rider's browser. Reclaim the
+// instructions row, not an input. Every existing formula/input keeps its address.
+function addOxygenRow(xml,previousNote){
+ const row=n=>xml.match(new RegExp('<((?:\\w+:)?)row\\b(?=[^>]*\\br="'+n+'")[^>]*>[\\s\\S]*?<\\/\\1row>'))?.[0];
+ const rows=[28,29,30,31].map(row);
+ if(rows.some(r=>!r||/<(?:\w+:)?f\b/.test(r)))return null;
+ const entries=r=>Array.from(r.matchAll(/<((?:\w+:)?)c\b(?=[^>]*\br="([A-Z]+)\d+")[^>]*?(?:\/>|>[\s\S]*?<\/\1c>)/g));
+ const nonempty=t=>/<(?:\w+:)?(?:v|is)\b/.test(t);
+ for(const [i,r] of rows.entries()){
+  for(const [tag,,col] of entries(r)){
+   if(col==='A'||i===3)continue;
+   if(nonempty(tag)&&!(i===0?['B']:['B','D','E','G','I']).includes(col))return null
+  }
+ }
+ const move=(r,from,to)=>r.replace(new RegExp('(\\br="[A-Z]*)'+from+'"','g'),(_,prefix)=>prefix+to+'"');
+ const textCell=(p,addr,style,txt)=>'<'+p+'c r="'+addr+'" s="'+style+'" t="inlineStr"><'+p+'is><'+p+'t>'+txt+'</'+p+'t></'+p+'is></'+p+'c>';
+ const label=entries(rows[2]).find(([, ,c])=>c==='B');
+ const labelStyle=label?.[0].match(/\bs="(\d+)"/)?.[1];
+ const data=entries(rows[3]);
+ if(!labelStyle||!['B','D','E','G','I'].every(c=>data.some(m=>m[2]===c)))return null;
+ let oxygenRow=rows[3];
+ for(const [cell,p,col] of data){
+  if(col==='A')continue;
+  const style=cell.match(/\bs="(\d+)"/)?.[1];
+  if(!style&&['D','E','G','I'].includes(col))return null;
+  oxygenRow=oxygenRow.replace(cell,col==='B'?textCell(p,'B31',labelStyle,oxygenTitle):'<'+p+'c r="'+col+'31"'+(style?' s="'+style+'"':'')+'/>')
+ }
+ const moved=[move(rows[1],29,28),move(rows[2],30,29),move(oxygenRow,31,30)];
+ let next=xml;
+ for(let i=0;i<3;i++)next=next.replace(rows[i],()=>moved[i]);
+ // Unchanged dates and VO₂ max rows have the same four column spans.
+ const expected=['B:C','E:F','G:H','I:L'];
+ const refs=Array.from(xml.matchAll(/<(?:\w+:)?mergeCell\b[^>]*\bref="([^"]+)"/g),m=>m[1]);
+ if(!refs.includes('B28:L28')||![29,30,31].every(n=>expected.every(pair=>refs.includes(pair.split(':').map(c=>c+n).join(':')))))return null;
+ next=next.replace(/<((?:\w+:)?)mergeCell\b[^>]*ref="B28:L28"[^>]*\/>/,(_,p)=>expected.map(pair=>'<'+p+'mergeCell ref="'+pair.split(':').map(c=>c+28).join(':')+'"/>').join(''))
+          .replace(/(<(?:\w+:)?mergeCells\b[^>]*\bcount=")\d+"/,(_,s)=>s+(refs.length+3)+'"');
+ if(/ref="B28:L28"/.test(next))return null;
+ // Reuse native links and input formats, even if Excel renumbered them.
+ const links=/<(?:\w+:)?hyperlink\b[^>]*\/>/g;
+ const power=xml.match(links)?.find(t=>/\bref="F41(?::L41)?"/.test(t));
+ const fitness=xml.match(links)?.find(t=>/\bref="B28(?::L28)?"/.test(t));
+ next=next.replace(links,tag=>{
+  if(tag===fitness)return tag.replace(/ref="[^"]+"/,'ref="B31"');
+  if(tag===power)return tag+tag.replace(/ref="[^"]+"/,'ref="B30"');
+  return tag.replace(/ref="([BDEGI])30(?::([A-L])30)?"/,(_,a,b)=>'ref="'+a+'29'+(b?':'+b+'29':'')+'"')
+ });
+ if(fitness){
+  const [tag,p]=data.find(m=>m[2]==='B');
+  next=next.replace(tag,()=>textCell(p,'B31',labelStyle,'Fitness'))
+ }
+ if(previousNote==='Only Fitness goes in the two middle columns.'){
+  next=next.replace(/<((?:\w+:)?)c\b(?=[^>]*\br="E32")[^>]*>[\s\S]*?<\/\1c>/,(cell,p)=>{
+   const style=cell.match(/\bs="(\d+)"/)?.[1];
+   return style?textCell(p,'E32',style,'Use Autofill or click the metric names to enter values by hand. For VO₂ max, use the 42-day cycling Power curve ending on each date. Form is calculated.'):cell
+  })
+ }
+ const valTag=/<((?:\w+:)?)dataValidations\b[^>]*>/;
+ if(valTag.test(next))next=next.replace(valTag,(tag,p)=>{
+  const updated=tag.replace(/\bcount="(\d+)"/,(_,n)=>'count="'+(Number(n)+1)+'"');
+  return updated+'<'+p+'dataValidation type="decimal" operator="greaterThan" allowBlank="1" showErrorMessage="1" error="Enter a positive VO₂ max in mL/kg/min." sqref="D30 E30 G30 I30"><'+p+'formula1>0</'+p+'formula1></'+p+'dataValidation>'
+ });
+ return next
+}
+
+const approved=/^(E7|E8|[DF]7[12]|[DEGI]3[01]|[DI]32|I34|I35|[DGK](4[3-9]|5[0-4])|F73|E37)$/;
+const oxygenCell=a=>/^[DEGI]30$/.test(a);
+const oxygenTitle='VO₂ max (mL/kg/min)';
 const powerStart=a=>/^[DG](4[3-9]|5[0-4])$/.test(a);
 const firstPower=Array.from({length:12},(_,i)=>['D'+(43+i),'G'+(43+i)]).flat();
-const headings=['D42','G42','I42','F41','H73','B71','D68','F68'];
+const headings=['D42','G42','I42','F41','H73','B71','D68','F68','B28','B29','B30','B31','E32','D29','E29','G29','I29'];
 async function openFile(ab) {
  const z=archive(ab),book=await z.read('xl/workbook.xml'),rel=await z.read('xl/_rels/workbook.xml.rels');
  const attr=(x,k)=>x?.match(new RegExp('(?:^|\\s)'+k+'="([^"]+)"'))?.[1];
  const sh=book.match(/<(?:\w+:)?sheet\b[^>]*name="Calculator &amp; Records"[^>]*>/)?.[0];guard(sh&&book.includes('Training Overview')&&book.includes('Workout List'));
  const rid=attr(sh,'r:id'),path=attr(rel.match(/<Relationship\b[^>]+>/g)?.find(x=>attr(x,'Id')===rid),'Target');
  guard(path&&/^\/?(xl\/)?worksheets\/sheet\d+\.xml$/.test(path));
- const part='xl/'+path.replace(/^\/?xl\//,''),x=await z.read(part);
+ const part='xl/'+path.replace(/^\/?xl\//,'');
+ let x=await z.read(part);
  function cell(a){guard(approved.test(a)||headings.includes(a));const m=x.match(new RegExp('<((?:\\w+:)?)c\\b(?=[^>]*\\br="'+a+'")([^>]*?)(?:\\s*\\/>|>([\\s\\S]*?)<\\/\\1c>)'));guard(m&&!/<(?:\w+:)?f(?:\s|>)/.test(m[0]));return m}
  guard(['E7','E8','D31','D48','K54'].every(a=>!!cell(a)));
- guard(/r="D30"[^>]*>[^<]*<(?:\w+:)?v>46370(?:\.0+)?</.test(x)&&/r="I30"[^>]*>[^<]*<(?:\w+:)?v>46457(?:\.0+)?</.test(x));
- function old(a){let m=cell(a);return m[3]?.match(/<(?:\w+:)?v>([^<]+)</)?.[1]??(m[3]?.includes('inlineStr')?'entered':'')}
+ function old(a){let m=cell(a);return m[3]?.match(/<(?:\w+:)?v>([^<]+)</)?.[1]??(/<(?:\w+:)?is\b/.test(m[3]||'')?'entered':'')}
  let strings;
  async function textAt(a){
   const m=cell(a);let v=m[3]||'';
@@ -89,6 +155,22 @@ async function openFile(ab) {
   }
   return v.replace(/<[^>]+>/g,'').replace(/&#(?:10|x0?[aA]);/g,'\n').trim()
  }
+ const datesMatch=n=>['D','E','G','I'].every((col,i)=>Number(old(col+n))===[46370,46411,46453,46457][i]);
+ const hasVO2=(await textAt('B30'))===oxygenTitle;
+ guard(datesMatch(hasVO2?29:30));
+ let upgraded=false;
+ if(!hasVO2&&['Milestone','Check in after riding'].includes(await textAt('B29'))&&(await textAt('B31'))==='Fitness'&&
+    ['Use Autofill with your latest saved copy. To track milestones by hand, open Fitness and hover over each date that evening. Record Fitness at all four milestones and Fatigue at the first and last. Form is calculated.',
+     'Open Fitness in Intervals.icu. Hover over each date in the evening after your ride. Enter Fitness on all four dates and Fatigue on the first and last. Form is calculated.'].includes(await textAt('B28'))){
+  const previousNote=await textAt('E32');
+  const revised=addOxygenRow(x,previousNote);
+  if(revised){
+   x=revised;
+   guard(datesMatch(29)&&(await textAt('B30'))===oxygenTitle);
+   upgraded=true
+  }
+ }
+ const oxygen=hasVO2||upgraded;
  const drift=(await textAt('B71'))==='30-min drift (Decoupling)';
  const markers=drift?[await textAt('D68'),await textAt('F68')]:[];
  const header=cell('D42');
@@ -112,6 +194,7 @@ async function openFile(ab) {
    }
   }
   for(const {a,val,detail} of list){
+   if(oxygenCell(a))guard(oxygen&&old(a)===''&&val>0);
    if(a==='D71'||a==='F71'){
     const i=a==='D71'?0:1,month=i?'Milestone 4: Mar 11':'Milestone 1: Dec 14';
     guard(drift&&markers[i]===month&&old(a)===''&&Math.abs(val)<1&&/^\d{4}-\d\d-\d\d, \d+:\d\d into ride, \d+ W (inside|outside)$/.test(detail));
@@ -128,7 +211,7 @@ async function openFile(ab) {
   const q=book.replace(/<((?:\w+:)?)calcPr\b([^>]*?)(\/?)>/,(m,p,v,e)=>'<'+p+'calcPr'+v.replace(/\s+(?:forceFullCalc|fullCalcOnLoad|calcCompleted|calcMode)="[^"]*"/g,'')+' calcMode="auto" fullCalcOnLoad="1" forceFullCalc="1" calcCompleted="0"'+e+'>');
   return z.save(new Map([[part,xml],['xl/workbook.xml',q]]))
  }
- return {old,update,empty,previous,drift,markers}
+ return {old,update,empty,previous,drift,markers,oxygen,upgraded}
 }
 const start='2026-12-14',end='2027-03-11',mids=['2027-01-24','2027-03-07'],secs=[15,30,60,120,180,300,600,900,1200,1800,2700,3600];
 function dayOffset(d,n){const t=new Date(d+'T12:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
@@ -157,13 +240,23 @@ function afterWork(series,reported,periods){
  return best
 }
 const at=(c,s)=>{const i=c?.secs?.indexOf(s);if(i>=0)return Number(c.watts?.[i]??c.values?.[i])||0;return 0};
+// The Power page and device wellness readings are different series. Use only
+// the ordinary Ride curve for the 42 days ending on this milestone.
+async function rideCurve(req,date){
+ const rid='r.'+dayOffset(date,-41)+'.'+date;
+ const data=await req('power-curves',{curves:rid,type:'Ride',includeRanks:'false',now:date});
+ return Array.isArray(data?.list)?data.list.find(c=>c?.id===rid&&!c.after_kj):undefined
+}
+function cyclingVO2(curve){
+ const v=curve?.vo2max_5m;
+ if(Number.isFinite(v)&&v>0&&Number.isFinite(at(curve,300))&&at(curve,300)>0)return v
+}
 async function powerPeriod(req,sport,date,first,progress){
- const from=dayOffset(date,-41),rid='r.'+from+'.'+date;
- const [r,curve]=await Promise.all([
+ const from=dayOffset(date,-41);
+ const [r,base]=await Promise.all([
   req('activities',{oldest:from,newest:date,fields:rideFields}),
-  req('power-curves',{curves:rid,type:'Ride',includeRanks:'false',now:date})]);
+  rideCurve(req,date)]);
  const rides=(Array.isArray(r)?r:[]).filter(a=>(sport?.types||['Ride','VirtualRide','GravelRide','MountainBikeRide','TrackRide','Cyclocross']).includes(a.type)&&a.start_date_local?.slice(0,10)>=from&&a.start_date_local.slice(0,10)<=date).sort((a,b)=>b.start_date_local.localeCompare(a.start_date_local));
- const cs=curve?.list||[],base=cs.find(t=>t.id===rid&&!t.after_kj);
  // Only the ordinary 42-day best comes from a curve. A saved kJ curve
  // cannot prove that the entire effort was recorded without a pause.
  const used=first?secs:[300],late=Object.fromEntries(used.map(s=>[s,0]));
@@ -281,9 +374,13 @@ async function metrics(api,today,progress){
     add(c+'31',title+' · Fitness',record.ctl,'',1);
     if(c==='D'||c==='I')add(c+'32',title+' · Fatigue',record.atl,'',1)
    }
-   if(c!=='D'&&c!=='I')continue;
-   const first=c==='D',from=dayOffset(date,-41);
-   const period=await powerPeriod(req,sport,date,first,progress),rides=period.rides.filter(a=>a.start_date_local.slice(0,10)>=dayOffset(date,-30));
+   const first=c==='D',full=first||c==='I';
+   const period=full?await powerPeriod(req,sport,date,first,progress):null;
+   const oxygen=cyclingVO2(full?period.base:await rideCurve(req,date));
+   if(oxygen)add(c+'30',title+' · Cycling VO₂ max',oxygen,'mL/kg/min',1);
+   else notes.push(title+': No cycling VO₂ max estimate for this 42-day period.');
+   if(!full)continue;
+   const rides=period.rides.filter(a=>a.start_date_local.slice(0,10)>=dayOffset(date,-30));
    const ftpRide=rides.find(t=>t.icu_ftp>0),useSettings=date===today&&sport?.ftp>0;
    const ftp=useSettings?sport.ftp:ftpRide?.icu_ftp;
    if(ftp)add(first?'E8':'I34',title+' · FTP ('+(useSettings?'cycling settings':'ride '+ftpRide.start_date_local.slice(0,10))+')',ftp,'W');
@@ -374,6 +471,7 @@ function blankInputs(book,result){
  const list=result.out.filter(r=>!(powerStart(r.a)&&(book.previous||alt))).concat(alt?alt.rows:[]);
  const base=list.find(row=>row.a==='D71');
  const picked=list.filter(row=>{
+  if(oxygenCell(row.a)&&!book.oxygen)return false;
   if(row.a==='D71'||row.a==='F71'){
    if(!book.drift||!base)return false;
    const baseline=book.old('D71');
@@ -388,11 +486,15 @@ function blankInputs(book,result){
 function preview(book,result){
  const {picked,alt}=blankInputs(book,result);
  const save=$('save'),label=$('notes');
- if(!picked.length){
+ if(!picked.length&&!book.upgraded){
   notify('No new numbers to add. Your saved copy is unchanged. '+(book.drift?(result.notes||[]).filter(n=>n.startsWith('No steady')||n.startsWith('No comparable')).join(' '):''));return
  }
  const data=book.update(picked,alt);
  const extra=[];
+ if(book.upgraded)extra.push('Cycling VO₂ max is now in the milestone table. Your other entries are unchanged.');
+ if(book.oxygen){
+  for(const n of result.notes||[])if(n.includes('No cycling VO₂ max'))extra.push(n)
+ }
  if(alt)extra.push('Power records use '+alt.from+' to '+alt.to+' because this period had a five-minute effort after 1,000 kJ.');
  for(const t of picked.filter(r=>r.a==='D72'||r.a==='F72')){
   const date=t.label.match(/\d{4}-\d\d-\d\d/)?.[0];
